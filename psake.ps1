@@ -35,7 +35,14 @@ Task Test -Depends Init  {
     "`n`tSTATUS: Testing with PowerShell $PSVersion"
 
     # Gather test results. Store them in a variable and file
-    $TestResults = Invoke-Pester -Path $ProjectRoot\Tests -PassThru -OutputFormat NUnitXml -OutputFile "$ProjectRoot\$TestFile"
+    $PesterConfiguration = New-PesterConfiguration
+    $PesterConfiguration.Run.Path = "$ProjectRoot\Tests"
+    $PesterConfiguration.Run.PassThru = $true
+    $PesterConfiguration.TestResult.Enabled = $true
+    $PesterConfiguration.TestResult.OutputFormat = 'NUnitXml'
+    $PesterConfiguration.TestResult.OutputPath = "$ProjectRoot\$TestFile"
+
+    $TestResults = Invoke-Pester -Configuration $PesterConfiguration
 
     # In Appveyor?  Upload our tests! #Abstract this into a function?
     If($ENV:BHBuildSystem -eq 'AppVeyor')
@@ -49,9 +56,11 @@ Task Test -Depends Init  {
 
     # Failed tests?
     # Need to tell psake or it will proceed to the deployment. Danger!
-    if($TestResults.FailedCount -gt 0)
+    # FailedCount stays at 0 when a test file does not load, and when an AfterAll throws, so it
+    # cannot be the only gate here. Result covers both.
+    if('Passed' -ne $TestResults.Result)
     {
-        Write-Error "Failed '$($TestResults.FailedCount)' tests, build failed"
+        Write-Error "Pester run result was '$($TestResults.Result)', with '$($TestResults.FailedCount)' failed tests, build failed"
     }
     "`n"
 }
